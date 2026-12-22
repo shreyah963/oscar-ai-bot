@@ -39,9 +39,15 @@ DATA SOURCES:
    - Build timing and URLs
 
 2. Integration Test Results (opensearch-integration-test-results-{month}-{year}):
-   - Test execution results with/without security
-   - Platform/architecture details (linux/windows, x64/arm64)
-   - Distribution build and integration test build numbers
+   - Default for integration test queries — component-level pass/fail status, current state including re-runs
+   - Schema: component, with_security (pass/fail), without_security (pass/fail), component_build_result (passed/failed), platform, architecture, distribution, build numbers
+   - Records both passes and failures — the authoritative source for current test status
+
+   Integration Test Failures (opensearch-integration-test-failures-{month}-{year}):
+   - Supplementary index for individual test-case-level failure drill-down
+   - Schema: test_class, test_name, test_type (with-security/without-security), plus component, version, platform, architecture, distribution, build numbers
+   - One document per failed test case — does NOT record re-run passes, so stale failure records persist after a successful re-run
+   - Use for questions about specific failing test classes/methods; do NOT use for current component status, pass/fail rates, or "what is failing for this RC" — those need the results index which reflects re-runs
 
 3. Release Metrics (opensearch_release_metrics):
    - Per-component release state, branch status, issue tracking
