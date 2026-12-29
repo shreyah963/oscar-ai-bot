@@ -18,6 +18,7 @@ Functions:
 """
 
 import logging
+from datetime import datetime
 from typing import Any, Dict, Optional
 
 from agentic_search import AgenticSearchError, agentic_search, enhance_query
@@ -30,6 +31,30 @@ from summary_generators import (generate_build_summary,
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
+
+_INTEG_KEYWORDS = ('integration test', 'integ test', 'test result', 'test fail', 'test pass',
+                   'with_security', 'without_security')
+_BUILD_KEYWORDS = ('build result', 'build fail', 'build status', 'component build',
+                   'distribution build')
+_RELEASE_KEYWORDS = ('release readiness', 'release metric', 'release state',
+                     'release owner', 'release issue')
+
+
+def _resolve_index(query: str) -> Optional[str]:
+    """Determine the target index from query keywords.
+
+    The flow agent behind the agentic pipeline needs the index in the URL path
+    to get the mapping for DSL generation. Monthly indices use current month/year.
+    """
+    q = query.lower()
+    if any(kw in q for kw in _INTEG_KEYWORDS):
+        suffix = datetime.utcnow().strftime('%m-%Y')
+        return f'opensearch-integration-test-results-{suffix}'
+    if any(kw in q for kw in _BUILD_KEYWORDS):
+        return 'opensearch-distribution-build-results'
+    if any(kw in q for kw in _RELEASE_KEYWORDS):
+        return 'opensearch_release_metrics'
+    return None
 
 
 def handle_metrics_query(params: Dict[str, Any], request_id: Optional[str] = None) -> Dict[str, Any]:
@@ -102,10 +127,16 @@ def handle_metrics_query(params: Dict[str, Any], request_id: Optional[str] = Non
         enhanced_query = enhance_query(query, version, filters if filters else None)
         logger.info(f"METRICS_QUERY [{req_id}]: Enhanced query='{enhanced_query}'")
 
-        # Step 2: Execute agentic search (conversational agent handles index routing)
+        # Step 2: Execute agentic search with the index in the URL path
+        # The flow agent needs the index to get the mapping for DSL generation
         memory_id = params.get('memory_id')
+        target_index = _resolve_index(query)
+        if target_index:
+            logger.info(f"METRICS_QUERY [{req_id}]: Resolved target index: {target_index}")
         try:
-            opensearch_results = agentic_search(pipeline_name, enhanced_query, memory_id=memory_id)
+            opensearch_results = agentic_search(
+                pipeline_name, enhanced_query, memory_id=memory_id, index=target_index
+            )
             logger.info(f"METRICS_QUERY [{req_id}]: Agentic search completed")
         except AgenticSearchError as e:
             logger.error(f"AGENTIC_SEARCH_FAILED [{req_id}]: {e}")
